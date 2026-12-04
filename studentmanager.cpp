@@ -174,7 +174,8 @@ std::vector<Student> StudentManager::findByClassAndSection(const std::string& st
     const std::string targetSection = Validation::trimText(section);
     for (const Student& student : students) {
         if (Validation::sameIgnoreCase(student.getClassName(), targetClass) &&
-            Validation::sameIgnoreCase(student.getSection(), targetSection)) {
+            (targetSection.empty() ||
+             Validation::sameIgnoreCase(student.getSection(), targetSection))) {
             matches.push_back(student);
         }
     }
@@ -372,6 +373,25 @@ void StudentManager::sortStudentMenu() {
     }
     showAllStudents();
 }
+void StudentManager::showClassStudentsMenu() const {
+    const std::string studentClass = Validation::readText("Class: ");
+    std::cout << "1. All sections\n2. One section\n";
+    const int scope = Validation::readNumber("Choose roster scope: ", 1, 2);
+    std::string section;
+    if (scope == 2) section = Validation::readText("Section: ");
+    const std::vector<Student> roster = findByClassAndSection(studentClass, section);
+    if (roster.empty()) {
+        std::cout << "No students found in class " << studentClass;
+        if (!section.empty()) std::cout << ", section " << section;
+        std::cout << ".\n";
+        return;
+    }
+    std::cout << "\n===== STUDENTS: CLASS " << studentClass;
+    if (!section.empty()) std::cout << ", SECTION " << section;
+    std::cout << " =====\n";
+    for (const Student& student : roster) student.showStudent();
+    std::cout << "Total students: " << roster.size() << '\n';
+}
 void StudentManager::showMenu(const std::function<bool(int)>& hasLinks) {
     int choice = -1;
     while (choice != 0) {
@@ -382,13 +402,15 @@ void StudentManager::showMenu(const std::function<bool(int)>& hasLinks) {
         std::cout << "4. Delete student\n";
         std::cout << "5. Show all students\n";
         std::cout << "6. Sort students\n";
+        std::cout << "7. View students by class\n";
         std::cout << "0. Back\n";
-        choice = Validation::readNumber("Enter choice: ", 0, 6);
+        choice = Validation::readNumber("Enter choice: ", 0, 7);
         if (choice == 1) addStudentMenu();
         else if (choice == 2) searchStudentMenu();
         else if (choice == 3) updateStudentMenu();
         else if (choice == 4) deleteStudentMenu(hasLinks);
         else if (choice == 5) showAllStudents();
         else if (choice == 6) sortStudentMenu();
+        else if (choice == 7) showClassStudentsMenu();
     }
 }

@@ -20,6 +20,7 @@ private:
     void updateStudentMenu();
     void deleteStudentMenu(const std::function<bool(int)>& hasLinks);
     void sortStudentMenu();
+    void showClassStudentsMenu() const;
 public:
     StudentManager(const std::string& filePath);
     int addStudent(const Student& student);                 // returns new ID or -1
