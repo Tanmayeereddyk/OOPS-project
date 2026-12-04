@@ -9,6 +9,11 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 
 #include "AttemptStorage.h"
 #include "ClassReport.h"
@@ -25,6 +30,7 @@
 #include "studentmanager.h"
 #include "subjectmanager.h"
 #include "validation.h"
+#include "Teacher.h"
 
 namespace {
 
@@ -98,7 +104,9 @@ void showExams() {
                       << " | Subject: " << exam.getSubject()
                       << " | Date: " << exam.getDate()
                       << " | Duration: " << exam.getDuration() << " minutes"
-                      << " | Marks: " << exam.getTotalMarks() << '\n';
+                      << " | Marks: " << exam.getTotalMarks()
+                      << " | Pass: " << exam.getPassingMarks()
+                      << " | " << (exam.isPublished() ? "Published" : "Draft") << '\n';
         } catch (const std::exception& error) {
             std::cout << "Exam " << id << " could not be loaded: "
                       << error.what() << '\n';
@@ -131,7 +139,7 @@ bool hasSavedAttempt(int studentId, int examId, bool matchExam) {
             // Treat an unreadable attempt header conservatively for deletion.
             return true;
         }
-        if (savedStudentId == studentId &&
+        if ((studentId == 0 || savedStudentId == studentId) &&
             (!matchExam || savedExamId == examId)) {
             return true;
         }
@@ -256,8 +264,13 @@ void manageExams(SubjectManager& subjects) {
                      "3. View exam and question paper\n"
                      "4. Add question to exam\n"
                      "5. Remove question from exam\n"
+                     "6. Edit exam details\n"
+                     "7. Set passing marks\n"
+                     "8. Publish/unpublish exam\n"
+                     "9. Delete exam\n"
+                     "10. Edit question (replace)\n"
                      "0. Back\n";
-        choice = Validation::readNumber("Choice: ", 0, 5);
+        choice = Validation::readNumber("Choice: ", 0, 10);
 
         if (choice == 1) {
             showExams();
@@ -295,6 +308,38 @@ void manageExams(SubjectManager& subjects) {
             } catch (const std::exception& error) {
                 std::cout << "Exam could not be updated: " << error.what() << '\n';
             }
+        } else if (choice == 6 || choice == 7 || choice == 8 || choice == 9 || choice == 10) {
+            const int id = Validation::readNumber("Exam ID: ", 1, 999999);
+            try {
+                Exam exam(id);
+                if (choice == 6) {
+                    const std::string title = Validation::readText("New title: ");
+                    subjects.showAllSubjects();
+                    const int sid = Validation::readNumber("New subject ID: ",1,999999);
+                    Subject* subject = subjects.findById(sid);
+                    if (!subject) { std::cout << "Subject not found.\n"; continue; }
+                    const std::string date = Validation::readText("New date: ");
+                    const int duration = Validation::readNumber("Duration in minutes: ",1,999999);
+                    exam.setDetails(title,subject->getSubjectName(),date,duration);
+                    std::cout << "Exam details updated.\n";
+                } else if (choice == 7) {
+                    exam.setPassingMarks(readNonNegativeDouble("Passing marks: "));
+                    std::cout << "Passing marks saved.\n";
+                } else if (choice == 8) {
+                    exam.setPublished(!exam.isPublished());
+                    std::cout << (exam.isPublished()?"Exam published.\n":"Exam unpublished.\n");
+                } else if (choice == 9) {
+                    if (hasSavedAttempt(0,id,true)) std::cout << "Cannot delete: submitted/saved attempts exist.\n";
+                    else if (exam.deleteExamFile()) std::cout << "Exam deleted.\n";
+                    else std::cout << "Exam could not be deleted.\n";
+                } else {
+                    exam.displayQuestions();
+                    const int qid=Validation::readNumber("Question ID to replace: ",1,999999);
+                    if (!exam.deleteQuestion(qid)) { std::cout << "Question not found.\n"; continue; }
+                    exam.addQuestion(createQuestion());
+                    std::cout << "Question replaced.\n";
+                }
+            } catch (const std::exception& error) { std::cout << "Exam operation failed: " << error.what() << '\n'; }
         }
     }
 }
@@ -315,6 +360,7 @@ void takeExam(StudentManager& students) {
 
     try {
         Exam exam(examId);
+        if (!exam.isPublished()) { std::cout << "This exam is not published.\n"; return; }
         if (exam.getQuestions().empty()) {
             std::cout << "This exam has no questions.\n";
             return;
@@ -386,11 +432,43 @@ void showClassReport() {
     report.generateReport(examId, className, section);
 }
 
+void teacherPerformance(StudentManager& students) {
+    std::cout << "\n========== STUDENT PERFORMANCE ==========" << '\n'
+              << "1. Student report / evaluate submitted answers\n"
+              << "2. Class report and exam statistics\n"
+              << "3. Find student by ID or name\n"
+              << "0. Back\n";
+    int action=Validation::readNumber("Choice: ",0,3);
+    if(action==1) showStudentReport();
+    else if(action==2) showClassReport();
+    else if(action==3) {
+        std::string query=Validation::readText("Student ID or name: ");
+        bool found=false;
+        // StudentManager's ID lookup and roster listing cover exact ID and name searches.
+        std::istringstream parser(query); int id=0; parser>>id;
+        if(parser && (parser>>std::ws).eof()) {
+            Student* student=students.findById(id);
+            if(student) { student->showStudent(); found=true; }
+        } else {
+            students.showAllStudents();
+            std::cout << "Use the roster above to select the matching student's ID for a report.\n";
+            found=true;
+        }
+        if(!found) std::cout << "Student not found.\n";
+    }
+}
+
 } // namespace
 
 int main() {
+#ifdef _WIN32
+    _mkdir("data");
+#else
+    mkdir("data", 0777);
+#endif
     StudentManager students(STUDENT_FILE);
     SubjectManager subjects(SUBJECT_FILE);
+    TeacherStore teachers;
     if (!students.loadData()) {
         std::cerr << "Student records could not be loaded.\n";
         return 1;
@@ -399,7 +477,9 @@ int main() {
         std::cerr << "Subject records could not be loaded.\n";
         return 1;
     }
+    if (!teachers.load()) { std::cerr << "Teacher records could not be loaded.\n"; return 1; }
 
+    int activeTeacher = 0;
     int choice = -1;
     try {
         while (choice != 0) {
@@ -412,16 +492,54 @@ int main() {
                          "4. Take an exam\n"
                          "5. Student report\n"
                          "6. Class report and statistics\n"
+                         "7. Teacher registration\n"
+                         "8. Teacher login / profile\n"
+                         "9. Change teacher password\n"
+                         "10. Teacher logout\n"
+                         "11. Teacher performance and evaluation\n"
                          "0. Exit\n";
-            choice = Validation::readNumber("Choice: ", 0, 6);
+            choice = Validation::readNumber("Choice: ", 0, 11);
 
             switch (choice) {
                 case 1: manageStudents(students); break;
                 case 2: manageSubjects(subjects); break;
-                case 3: manageExams(subjects); break;
+                case 3:
+                    if (activeTeacher == 0) std::cout << "Log in as a teacher to manage exams.\n";
+                    else manageExams(subjects);
+                    break;
                 case 4: takeExam(students); break;
                 case 5: showStudentReport(); break;
                 case 6: showClassReport(); break;
+                case 7: {
+                    Teacher t;
+                    t.name=Validation::readText("Name: "); t.email=Validation::readText("Email: ");
+                    t.department=Validation::readText("Department: "); t.password=Validation::readText("Password: ");
+                    int id=teachers.registerTeacher(t);
+                    if(id<0) std::cout << "That email is already registered.\n";
+                    else if(teachers.save()) std::cout << "Teacher registered. Your teacher ID is " << id << ".\n";
+                    else std::cout << "Teacher record could not be saved.\n";
+                    break;
+                }
+                case 8: {
+                    if(activeTeacher) { Teacher* t=teachers.find(activeTeacher); if(t) std::cout << "Logged in: " << t->name << " | ID " << t->id << " | " << t->email << " | " << t->department << '\n'; break; }
+                    int id=Validation::readNumber("Teacher ID: ",1,999999); std::string password=Validation::readText("Password: ");
+                    Teacher* t=teachers.find(id);
+                    if(t && t->password==password) { activeTeacher=id; std::cout << "Welcome, " << t->name << ".\n"; }
+                    else std::cout << "Invalid teacher ID or password.\n";
+                    break;
+                }
+                case 9: {
+                    if(!activeTeacher) { std::cout << "Log in first.\n"; break; }
+                    std::string old=Validation::readText("Current password: "); Teacher* t=teachers.find(activeTeacher);
+                    if(!t || t->password!=old) { std::cout << "Current password is incorrect.\n"; break; }
+                    std::string next=Validation::readText("New password: ");
+                    teachers.changePassword(activeTeacher,next); std::cout << (teachers.save()?"Password changed.\n":"Could not save password.\n"); break;
+                }
+                case 10: activeTeacher=0; std::cout << "Logged out.\n"; break;
+                case 11:
+                    if(activeTeacher==0) std::cout << "Log in as a teacher to access student performance.\n";
+                    else teacherPerformance(students);
+                    break;
                 case 0: break;
             }
         }

@@ -12,10 +12,13 @@
 #include <cctype>
 #include <dirent.h>
 #include <cerrno>
+#include <cstdio>
+#include <cmath>
+#include <sstream>
 using namespace std;
 // Constructor: creates a new examination
 Exam::Exam(int id,const string& examTitle,const string& examSubject,const string& examDate, int duration)
-    : examId(id),title(examTitle),subject(examSubject),date(examDate),time(duration),subjectId(Subject::findSubjectIdByName(examSubject)),maxMarks(0.0),questions()
+    : examId(id),title(examTitle),subject(examSubject),date(examDate),time(duration),subjectId(Subject::findSubjectIdByName(examSubject)),maxMarks(0.0),passingMarks(0.0),published(false),questions()
 {
     if (examId <= 0)
         throw invalid_argument("Exam ID must be greater than zero.");
@@ -32,7 +35,7 @@ Exam::Exam(int id,const string& examTitle,const string& examSubject,const string
 }
 // Constructor: loads an existing examination by ID
 Exam::Exam(int id)
-    : examId(id),title(""),subject(""),date(""),time(0),subjectId(-1),maxMarks(0.0),questions()
+    : examId(id),title(""),subject(""),date(""),time(0),subjectId(-1),maxMarks(0.0),passingMarks(0.0),published(false),questions()
 {
     if (examId <= 0)
         throw invalid_argument("Exam ID must be greater than zero.");
@@ -70,6 +73,7 @@ void Exam::saveExamToFile() const
     out << subject << '\n';
     out << date << '\n';
     out << time << '\n';
+    out << "SETTINGS " << passingMarks << ' ' << published << '\n';
     out << "QUESTIONS\n";
     for (size_t i = 0; i < questions.size(); i++)
     {
@@ -105,7 +109,17 @@ void Exam::loadExamFromFile()
     if (!(in >> time))
         throw runtime_error("Could not read exam duration.");
     in.ignore(numeric_limits<streamsize>::max(), '\n');
-    if (!getline(in, marker) || marker != "QUESTIONS")
+    if (!getline(in, marker))
+        throw runtime_error("Missing QUESTIONS marker in exam file.");
+    if (marker.compare(0, 9, "SETTINGS ") == 0) {
+        std::istringstream settings(marker.substr(9));
+        int publishedFlag = 0;
+        if (!(settings >> passingMarks >> publishedFlag) || passingMarks < 0.0 || (publishedFlag != 0 && publishedFlag != 1))
+            throw runtime_error("Invalid exam settings.");
+        published = publishedFlag != 0;
+        if (!getline(in, marker)) throw runtime_error("Missing QUESTIONS marker in exam file.");
+    }
+    if (marker != "QUESTIONS")
         throw runtime_error("Missing QUESTIONS marker in exam file.");
     maxMarks = 0.0;
     // Read question records until the end of the file
@@ -248,6 +262,7 @@ void Exam::addQuestion(unique_ptr<Question> question)
     double questionMarks = question->getMaxMarks();
     questions.push_back(move(question));
     maxMarks += questionMarks;
+    if (passingMarks > maxMarks) passingMarks = maxMarks;
     saveExamToFile();
 }
 // Removes a question using its ID
@@ -264,12 +279,26 @@ bool Exam::removeQuestion(int questionId)
             {
                 maxMarks += questions[j]->getMaxMarks();
             }
+            if (passingMarks > maxMarks) passingMarks = maxMarks;
             saveExamToFile();
             return true;
         }
     }
     return false;
 }
+void Exam::setDetails(const string& newTitle,const string& newSubject,const string& newDate,int newDuration) {
+    if(newTitle.empty()||newSubject.empty()||newDate.empty()||newDuration<=0) throw invalid_argument("Exam details must be valid.");
+    title=newTitle; subject=newSubject; date=newDate; time=newDuration; subjectId=Subject::findSubjectIdByName(newSubject); saveExamToFile();
+}
+void Exam::setPassingMarks(double marks) {
+    if(!std::isfinite(marks)||marks<0.0||marks>maxMarks) throw invalid_argument("Passing marks must be between zero and total marks.");
+    passingMarks=marks; saveExamToFile();
+}
+void Exam::setPublished(bool value) { published=value; saveExamToFile(); }
+bool Exam::deleteQuestion(int id) { return removeQuestion(id); }
+bool Exam::deleteExamFile() const { return std::remove(getFileName().c_str()) == 0; }
+double Exam::getPassingMarks() const { return passingMarks; }
+bool Exam::isPublished() const { return published; }
 // Returns the exam ID
 int Exam::getExamId() const
 {

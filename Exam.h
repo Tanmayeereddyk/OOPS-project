@@ -15,6 +15,8 @@ private:
     int time;                    // Duration in minutes
     int subjectId;
     double maxMarks;             // Calculated from questions
+    double passingMarks;
+    bool published;
     std::vector<std::unique_ptr<Question>> questions;
     // Generates the filename for this exam
     std::string getFileName() const;
@@ -40,6 +42,14 @@ public:
     void addQuestion(std::unique_ptr<Question> question);
     // Removes a question by ID
     bool removeQuestion(int questionId);
+    void setDetails(const std::string& newTitle, const std::string& newSubject,
+                    const std::string& newDate, int newDuration);
+    void setPassingMarks(double marks);
+    void setPublished(bool value);
+    bool deleteQuestion(int questionId);
+    bool deleteExamFile() const;
+    double getPassingMarks() const;
+    bool isPublished() const;
     // Returns exam ID
     int getExamId() const;
     //Returns subject ID
