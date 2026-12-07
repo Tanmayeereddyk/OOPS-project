@@ -1,4 +1,3 @@
-
 #include "Exam.h"
 #include "MCQQuestion.h"
 #include "TrueFalseQuestion.h"
@@ -366,4 +365,40 @@ void Exam::displayQuestions() const
 const vector<unique_ptr<Question>>& Exam::getQuestions() const
 {
     return questions;
+}
+int Exam::getNextAvailableQuestionId() const
+{
+    int nextId = 1;
+    for (size_t i = 0; i < questions.size(); i++)
+    {
+        if (questions[i]->getQuestionId() >= nextId)
+            nextId = questions[i]->getQuestionId() + 1;
+    }
+    if (nextId > 999999)
+        throw runtime_error("No Question IDs are available in this exam.");
+    return nextId;
+}
+
+bool Exam::replaceQuestion(int questionId, unique_ptr<Question> question)
+{
+    if (!question)
+        throw invalid_argument("Cannot replace a question with null data.");
+    if (question->getQuestionId() != questionId)
+        throw invalid_argument("Replacement Question ID must preserve the original ID.");
+
+    for (size_t i = 0; i < questions.size(); i++)
+    {
+        if (questions[i]->getQuestionId() == questionId)
+        {
+            questions[i] = move(question);
+            maxMarks = 0.0;
+            for (size_t j = 0; j < questions.size(); j++)
+                maxMarks += questions[j]->getMaxMarks();
+            if (passingMarks > maxMarks)
+                passingMarks = maxMarks;
+            saveExamToFile();
+            return true;
+        }
+    }
+    return false;
 }

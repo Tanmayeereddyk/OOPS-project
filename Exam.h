@@ -71,5 +71,9 @@ public:
     // Read-only access for attempt and evaluation components
     const std::vector<std::unique_ptr<Question>>&
     getQuestions() const;
+    // Generates a sequential Question ID for individual question entry
+    int getNextAvailableQuestionId() const;
+    // Replaces a question while preserving and validating its original ID
+    bool replaceQuestion(int questionId, std::unique_ptr<Question> question);
 };
 #endif

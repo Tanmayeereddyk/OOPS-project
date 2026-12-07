@@ -4,6 +4,7 @@ C++ Object-Oriented Programming Test
 Computer Science
 2026-10-26
 30
+SETTINGS 0 1
 QUESTIONS
 MCQ
 1

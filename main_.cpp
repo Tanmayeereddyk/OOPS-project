@@ -186,8 +186,7 @@ void manageSubjects(SubjectManager& subjects) {
     }
 }
 
-std::unique_ptr<Question> createQuestion() {
-    const int questionId = Validation::readNumber("Question ID: ", 1, 999999);
+std::unique_ptr<Question> createQuestion(int questionId) {
     const std::string text = Validation::readText("Question text: ");
     const double marks = readNonNegativeDouble("Maximum marks: ");
 
@@ -235,6 +234,7 @@ void createExam(SubjectManager& subjects) {
     }
 
     subjects.showAllSubjects();
+    const int examId = Validation::readNumber("New exam ID: ", 1, 999999);
     const int subjectId = Validation::readNumber("Subject ID: ", 1, 999999);
     Subject* subject = subjects.findById(subjectId);
     if (subject == nullptr) {
@@ -242,14 +242,27 @@ void createExam(SubjectManager& subjects) {
         return;
     }
 
-    const int examId = Validation::readNumber("New exam ID: ", 1, 999999);
     const std::string title = Validation::readText("Exam title: ");
     const std::string date = Validation::readText("Exam date: ");
     const int duration = Validation::readNumber("Duration in minutes: ", 1, 999999);
+    const int questionCount = Validation::readNumber("Number of questions: ", 1, 999999);
+    const int startingQuestionId = Validation::readNumber("Starting Question ID: ", 1, 999999);
+
+    if (startingQuestionId > 999999 - (questionCount - 1)) {
+        std::cout << "The generated Question ID range exceeds 999999.\n";
+        return;
+    }
 
     try {
         Exam exam(examId, title, subject->getSubjectName(), date, duration);
-        std::cout << "Exam created. Add questions from the exam menu.\n";
+        for (int i = 0; i < questionCount; ++i) {
+            const int questionId = startingQuestionId + i;
+            std::cout << "\nQuestion " << (i + 1) << " of " << questionCount
+                      << " - Generated Question ID: " << questionId << '\n';
+            exam.addQuestion(createQuestion(questionId));
+        }
+        std::cout << "Exam created with " << questionCount
+                  << " questions and saved successfully.\n";
     } catch (const std::exception& error) {
         std::cout << "Exam could not be created: " << error.what() << '\n';
     }
@@ -289,9 +302,11 @@ void manageExams(SubjectManager& subjects) {
             const int id = Validation::readNumber("Exam ID: ", 1, 999999);
             try {
                 Exam exam(id);
-                std::unique_ptr<Question> question = createQuestion();
+                const int questionId = exam.getNextAvailableQuestionId();
+                std::cout << "Generated Question ID: " << questionId << '\n';
+                std::unique_ptr<Question> question = createQuestion(questionId);
                 exam.addQuestion(std::move(question));
-                std::cout << "Question added and exam paper saved.\n";
+                std::cout << "Question " << questionId << " added and exam paper saved.\n";
             } catch (const std::exception& error) {
                 std::cout << "Question could not be added: " << error.what() << '\n';
             }
@@ -335,9 +350,19 @@ void manageExams(SubjectManager& subjects) {
                 } else {
                     exam.displayQuestions();
                     const int qid=Validation::readNumber("Question ID to replace: ",1,999999);
-                    if (!exam.deleteQuestion(qid)) { std::cout << "Question not found.\n"; continue; }
-                    exam.addQuestion(createQuestion());
-                    std::cout << "Question replaced.\n";
+                    bool found = false;
+                    for (const auto& question : exam.getQuestions()) {
+                        if (question->getQuestionId() == qid) {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) { std::cout << "Question not found.\n"; continue; }
+                    std::unique_ptr<Question> replacement = createQuestion(qid);
+                    if (exam.replaceQuestion(qid, std::move(replacement)))
+                        std::cout << "Question " << qid << " replaced and saved.\n";
+                    else
+                        std::cout << "Question not found.\n";
                 }
             } catch (const std::exception& error) { std::cout << "Exam operation failed: " << error.what() << '\n'; }
         }
@@ -463,8 +488,10 @@ void teacherPerformance(StudentManager& students) {
 int main() {
 #ifdef _WIN32
     _mkdir("data");
+    _mkdir("exams");
 #else
     mkdir("data", 0777);
+    mkdir("exams", 0777);
 #endif
     StudentManager students(STUDENT_FILE);
     SubjectManager subjects(SUBJECT_FILE);

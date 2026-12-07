@@ -1,0 +1,37 @@
+EXAM
+104
+quiz
+OOPS
+07-12-2026
+25
+SETTINGS 0 1
+QUESTIONS
+SUBJECTIVE
+1
+What is data encapsulation?
+1
+Data encapsulation is the OOP concept of wrapping data and methods into a single unit (class) and restricting direct access to the data using access specifiers.
+MCQ
+2
+Which OOP concept allows a derived class to acquire the properties and methods of a base class?
+1
+Encapsulation
+Polymorphism
+Inheritance
+Abstraction
+3
+FILL_BLANK
+3
+In C++, a constructor that can be called with a single argument to convert one data type into a class type is called a __________ constructor.
+1
+conversion
+TRUE_FALSE
+4
+In C++, function overloading is an example of compile-time polymorphism.
+1
+true
+FILL_BLANK
+5
+A function declared using the ________ keyword in a base class can be overridden in a derived class to achieve runtime polymorphism.
+1
+virtual
